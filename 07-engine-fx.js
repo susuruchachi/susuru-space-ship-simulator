@@ -96,27 +96,28 @@ const EngineFx = {
   //   跡は艦と一緒に回らない: 前進から後進へ切り替えると、前の波はその場に残って消えていき、新しい波が新しい先頭から出る。
   //   船体のまわりには、喫水線（境界面で切った船体の輪郭）に沿う白波。進む向きの側が高く盛り上がる。
   //
-  // 考え方（深い水を一定の速さ U で進む船。g = 重力の強さ）
-  //  - 船体の喫水線の各部分が水を押しのける（進む向きに向いた面 = 押す、後ろ向きの面 = 引く）。
-  //    それぞれを「波の出どころ」とみなし、出どころごとのケルビン波を足し合わせる。
-  //  - 1つの出どころのケルビン波は、停留位相の式で閉じた形に解ける:
-  //      点（後ろへ x・横へ y）で τ = |y|/x とすると、波の向き tanθ = t は  τ = t/(1+2t²)  の2つの解
-  //        t1 = 2τ/(1+√(1-8τ²))（横波）、t2 = (1+√(1-8τ²))/(4τ)（八の字の波）
-  //      位相 ψ = k0·x·(1+t²)^1.5/(1+2t²)、k0 = g/U²（基本の波長 λ0 = 2πU²/g）
-  //      振れ幅 ∝ sec³θ·√(2π/|ψ''|)、ψ'' = k0·x·√(1+t²)(1-2t²)(1+t²)/(1+2t²)
-  //    τ = 1/√8（19.47°）で2つの解が重なる（尖り線 = 一番目立つ線）。その外には波が無い。
-  //  - 喫水の深さの効果 e^(-k·d) で、短すぎる波は弱まる。
-  //  - 船体の長さに対して波長が長い（速い）ときは、出どころどうしが打ち消し合い、八の字が細くなる
-  //    （実測で知られる「速い船ほど引き波の角度が狭く見える」効果が、そのまま出る）。
-  //  - 横滑り・斜め航行: 出どころは喫水線の「進む向きに向いた面」になるので、波の扇は進む向きにそろい、
-  //    幅は進む向きから見た船体の幅になる。後ろ側の面からは打ち消す波が出る。
+  // 考え方（深い水。g = 重力の強さ）
+  //  - 波は「艦が通った跡の各点から、そのときの速さ U・向きで出た波」の重ね合わせ。深い水では、波の群れは位相の速さの半分で
+  //    進み、艦について来る波の位相の速さは U·cosθ（θ = 艦の進む向きと波の向きの角度）。だから、跡の点から出て経過時間 a の
+  //    波がここへ届く条件は  |r| = ½·U·a·cosθ（r = ここ − 跡の点）。跡に沿ってこの式の符号が変わるところを探し、
+  //    届いた波ごとに 位相 = g·a/(2U·cosθ)、波数 k = g/(U·cosθ)² で足し合わせる（停留位相の近似）。
+  //    まっすぐ進めば、19.47° の扇の中の横波と八の字の波（ケルビン波）になる。旋回すると、波は曲がった跡の各点から出るので、
+  //    引き波も跡に沿って曲がり、外側へ広がっていく（0.089.000.082）。
+  //  - 船体の形は「波の出しやすさ」（向きごと。コーチン関数）として入れる: 喫水線を 48 区間に分け、各区間が進む向きに
+  //    水を押しのける量（進む向きに向いた面は押す、後ろ向きの面は引く。引く側は境界層で半分ほどに弱まる）を足し合わせる。
+  //    艦首と艦尾の波の打ち消し合い、速いほど扇が細く見える、横滑りで横波が強い、などはここから出る。
+  //  - 喫水の深さの効果 e^(-k·d) で、短すぎる波は弱まる。尖り線（2 つの波が重なる線）では振れ幅を頭打ちにする。
+  //  - 横滑り・斜め航行: 波の出たところを、進む向きから見た船体の幅の中でずらす（近くでも船体の幅いっぱいから波が出る）。
   //  - 船の真後ろには、ゆっくり広がる泡の筋（乱流の跡）。
   // ---------------------------------------------------------
-  WAKE_N: 64,          // 跡の点の数
-  WAKE_LEN: 4.5,       // 跡の長さ（船体の長さの何倍まで）
-  WAKE_LIFE: 12,       // 跡が消えるまでの時間 [s]（止まったあと）
+  WAKE_N: 80,          // 跡の点の数
+  WAKE_LEN: 6,         // 跡の長さ（船体の長さの何倍まで。ある点の波は、その点までの距離の 2 倍まで後ろの跡から届く）
+  WAKE_LIFE: 30,       // 跡が消えるまでの時間 [s]
   WAKE_OUTLINE_N: 64,  // 喫水線の輪郭の点の数（片舷）
-  WAKE_SOURCES: 48,    // 波の出どころの数（重いときは自動で 32・16 に減らす）
+  WAKE_SOURCES: 48,    // 喫水線の区間の数（船体の波の出しやすさを、向きごとに求めるのに使う）
+  WAKE_HN: 128,        // 波の向きの刻み（船体の波の出しやすさの表）
+  WAKE_AMP: 0.33,      // 波の高さの係数
+  WAKE_STERN: 0.5,     // 後ろ向きの面から出る波の弱まり
   WAKE_ACROSS_K: 41,   // 波の面の幅方向の頂点の数
   WAKE_G: 9.81,        // 境界面の「重力」 [m/s²]（波長 λ0 = 2πU²/g）
   WAKE_FR_MAX: 0.45,   // 波長の頭打ち（フルード数。これより速いと波長は船体の長さの約 1.3 倍のまま。羽根の模様がいちばんよく見える速さ）
@@ -139,57 +140,79 @@ const EngineFx = {
       return geo;
     };
     // --- ケルビン波の面 ---
+    // 船体の波の出しやすさ（向きごと。コーチン関数）: 128 の向き × (実部, 虚部)
+    const HN = this.WAKE_HN;
+    const hTex = new THREE.DataTexture(new Float32Array(HN * 4), HN, 1, THREE.RGBAFormat, THREE.FloatType);
+    hTex.minFilter = hTex.magFilter = THREE.NearestFilter;
+    const TN = N; // 跡の点の数（今の艦の位置を含む）
     const kmat = new THREE.ShaderMaterial({
       uniforms: {
-        uSrc: { value: Array.from({ length: NS }, () => new THREE.Vector3()) }, // x = 前へ, y = 右へ, z = 強さ
-        uNS: { value: NS }, uK0: { value: 0.1 }, uDraft: { value: 1 }, uSeg: { value: 1 }, uAmp: { value: 1 }, uL: { value: 60 },
+        uTrk: { value: Array.from({ length: TN }, () => new THREE.Vector4()) }, // x, z, 出てからの時間, 強さ
+        uDir: { value: Array.from({ length: TN }, () => new THREE.Vector4()) }, // 進む向き x, z, 速さ, 0
+        uYR: { value: new THREE.Vector2() }, uAref: { value: 0 }, uTN: { value: 0 }, uDs: { value: 1 }, uG: { value: 9.81 }, uAmp: { value: 1 }, uL: { value: 60 }, uH: { value: hTex },
         uLight: { value: new THREE.Vector3(0.4, 0.8, -0.4).normalize() },
       },
-      vertexShader: `attribute vec3 aK; varying vec3 vK;
-void main() { vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      vertexShader: `attribute vec3 aK; varying vec3 vK; varying vec2 vP;
+void main() { vK = aK; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
-uniform vec3 uSrc[${NS}]; uniform float uNS; uniform float uK0; uniform float uDraft; uniform float uAmp; uniform float uL; uniform vec3 uLight; uniform float uSeg;
-varying vec3 vK; // x = 後ろへの距離 [m], y = 右への距離 [m], z = 強さ（速さ・消えていく割合）
-// 1つの出どころの、片方の波（t = tanθ）の高さと傾き（後ろ・右への微分）を足す
-void branch(float x, float ay, float sy, float t, float w, inout float h, inout vec2 gr) {
-  float c2 = 1.0 + t * t, d2 = 1.0 + 2.0 * t * t;
-  float psi = uK0 * x * c2 * sqrt(c2) / d2;
-  float pp = uK0 * x * sqrt(c2) * (1.0 - 2.0 * t * t) * c2 / d2;
-  float kx = uK0 * x;
-  // 尖り線の近くは ψ''→0 で振れ幅が無限になるので、エアリー関数の大きさで頭打ちにする
-  float app = max(abs(pp), 2.5 * pow(kx, 0.6667));
-  float k = uK0 * c2;                      // 波数 = k0 sec²θ
-  float amp = w * c2 * sqrt(c2) * sqrt(6.2832 / app) * exp(-k * uDraft - k * k * uSeg * uSeg / 12.0); // 喫水の深さ・出どころの区間の長さより短い波は弱い
-  float ph = psi + (pp > 0.0 ? 0.7854 : -0.7854);
-  h += amp * cos(ph);
-  // 波の進む向き（cosθ, -sign(y)sinθ）に沿った傾き
-  float ic = inversesqrt(c2);
-  gr += -amp * sin(ph) * k * vec2(ic, -sy * t * ic);
+uniform vec4 uTrk[${TN}]; uniform vec4 uDir[${TN}]; uniform float uTN; uniform float uDs; uniform float uG; uniform float uAmp; uniform float uL;
+uniform sampler2D uH; uniform vec3 uLight; uniform vec2 uYR; uniform float uAref;
+varying vec3 vK; varying vec2 vP; // vP: 境界面の上の位置（x, z）。vK.z: 面の端で消していく割合
+// 跡の点 j から出た波が、ここへ届く条件（深い水: 波の群れは位相の速さの半分で進み、位相の速さ = 艦の速さ × cosθ）:
+//   F = |r| − ½·U·(経過時間)·cosθ = 0（r = ここ − 跡の点、θ = 艦の進む向きと r の向きの角度）
+//   跡に沿って F の符号が変わるところが、ここに届いている波（まっすぐなら横波と八の字の波の 2 つ。曲がると跡に沿って曲がる）
+// 横へ滑るとき: 波の出たところを、進む向きから見た船体の幅の中で、ここに一番近い横の位置にずらす（艦の近くでも、
+//   船体の幅いっぱいから波が出る。1 点からでは、近くの扇が細すぎる）。ずらしたぶんは、船体の波の出しやすさの位相で直す
+float fval(vec4 T, vec4 D, float yo, out float rl, out float c) {
+  vec2 r = vP - T.xy - yo * vec2(-D.y, D.x) - uAref * D.xy; rl = max(length(r), 1e-3);
+  c = dot(r / rl, D.xy);
+  return rl - 0.5 * D.z * T.z * c;
+}
+void track(float yo, float row, inout float h, inout vec2 gr) {
+  float rl0, c0;
+  float f0 = fval(uTrk[0], uDir[0], yo, rl0, c0);
+  vec4 T0 = uTrk[0], D0 = uDir[0];
+  for (int j = 1; j < ${TN}; j++) {
+    if (float(j) >= uTN) break;
+    vec4 T1 = uTrk[j], D1 = uDir[j];
+    float rl1, c1;
+    float f1 = fval(T1, D1, yo, rl1, c1);
+    if (f0 * f1 <= 0.0 && f0 != f1) {
+      // 根（届いた波の出た時刻）を、2 点のあいだで直線で求める
+      float w = f0 / (f0 - f1);
+      vec4 T = mix(T0, T1, w); vec4 D = mix(D0, D1, w);
+      vec2 d = normalize(D.xy);
+      vec2 r = vP - T.xy - yo * vec2(-d.y, d.x) - uAref * d; float rl = max(length(r), 1e-3); vec2 rn = r / rl;
+      float c = dot(rn, d);
+      float sn = d.x * rn.y - d.y * rn.x; // 右向きが +（境界面の座標: 右 = (-dz, dx)）
+      if (c > 0.05 && T.w > 0.0) {
+        float cp = D.z * c;                       // 位相の速さ
+        float k = uG / (cp * cp);                 // 波数
+        float psi = uG * T.z / (2.0 * cp);        // 位相
+        float th = atan(sn, c);                   // 波の向き（艦の進む向きから、右が +）
+        vec4 H = texture2D(uH, vec2(th / 3.14159265 + 0.5, row));
+        // F の時刻に対する変わり方（0 に近い = 尖り線。そこで振れ幅が無限にならないよう頭打ち）
+        float dF = abs((f1 - f0) / max(1e-4, T1.z - T0.z)) / max(1e-3, D.z);
+        float kr = k * rl;
+        dF = max(dF, 0.8 * pow(kr, -0.3333));
+        float amp = T.w * length(H.xy) / sqrt(kr * dF) * (1.0 - exp(-D.z * T.z / (0.5 * uL)))
+          * smoothstep(0.5 * uDs, 2.0 * uDs, rl); // 跡の点の間隔より近いところ（真後ろの細かい波）は、刻みが粗くて正しく出ないので消す
+        float ph = psi + atan(H.y, H.x) + k * yo * sn + ((f1 - f0) > 0.0 ? 0.7854 : -0.7854);
+        h += amp * cos(ph);
+        gr += -amp * sin(ph) * k * rn;
+      }
+    }
+    f0 = f1; T0 = T1; D0 = D1;
+  }
 }
 void main() {
-  float X = vK.x, Y = vK.y;
   float h = 0.0; vec2 gr = vec2(0.0);
-  for (int i = 0; i < ${NS}; i++) {
-    if (float(i) >= uNS) break;
-    vec3 s = uSrc[i];
-    if (s.z == 0.0) continue;
-    float x = X + s.x, y = Y - s.y;
-    if (x <= 0.05 * uL) continue;
-    float ay = abs(y), sy = y >= 0.0 ? 1.0 : -1.0;
-    float tau = ay / x;
-    float D = 1.0 - 8.0 * tau * tau;
-    // 尖り線の外は、波が急に消える（エアリー関数の減衰）
-    float outside = D < 0.0 ? exp(-0.5 * pow(uK0 * x, 0.6667) * (-D)) : 1.0;
-    D = max(D, 0.0);
-    float sq = sqrt(D);
-    // 出たすぐ近く（船体の真下）は式が成り立たないので、なめらかに立ち上げる
-    float w = s.z * outside * (1.0 - exp(-x / (0.5 * uL)));
-    branch(x, ay, sy, 2.0 * tau / (1.0 + sq), w, h, gr);
-    if (tau > 1e-3) branch(x, ay, sy, (1.0 + sq) / (4.0 * tau), w, h, gr);
-  }
+  vec2 d0 = uDir[0].xy;
+  float lat = dot(vP - uTrk[0].xy, vec2(-d0.y, d0.x));
+  track(clamp(lat, uYR.x, uYR.y), 0.5, h, gr);
   h *= uAmp * vK.z; gr *= uAmp * vK.z;
-  // 光: 面の傾き（gr: 後ろ・右への傾き）から法線。境界面の座標では、後ろ = +z 方向へ回した向き（CPU側で合わせる）
-  vec3 n = normalize(vec3(-gr.y, 1.0, -gr.x));
+  // 光: 面の傾きから法線（gr は境界面の x, z への傾き）
+  vec3 n = normalize(vec3(-gr.x, 1.0, -gr.y));
   float slope = length(gr);
   float lit = max(0.0, dot(n, uLight));
   float glint = pow(lit, 24.0) * 1.2;        // 光を照り返す斜面
@@ -238,7 +261,7 @@ void main() {
     g.visible = false;
     scene.add(g);
     this._boundary = g;
-    this._wake = { sheet, kmat, ribbons, line, mat, samples: [], lastEmit: null, N, M, ns: NS, slowT: 0 };
+    this._wake = { sheet, kmat, hTex, ribbons, line, mat, samples: [], lastEmit: null, N, M };
   },
 
   // 喫水線（境界面の高さで切った船体の輪郭）: 艦の前後の位置ごとの、左・右の端（艦の座標）。メッシュ・高さが変わったら測り直す
@@ -374,7 +397,7 @@ void main() {
         let n = Math.floor(gap / ds);
         if (n > this.WAKE_N) { n = this.WAKE_N; gap = n * ds; }
         const add = [];
-        for (let j = 1; j <= n; j++) { const d = gap - j * ds; add.push({ rel: back.clone().multiplyScalar(d), dir: dirW.clone(), s: d, t: 0, str, latR, latL }); }
+        for (let j = 1; j <= n; j++) { const d = gap - j * ds; add.push({ rel: back.clone().multiplyScalar(d), dir: dirW.clone(), s: d, t: d / Math.max(1e-3, vp), U: vp, str, latR, latL }); }
         add.reverse();
         W.samples = add.concat(W.samples).slice(0, this.WAKE_N);
         W.lastEmit = W.samples[0].rel.clone();
@@ -386,16 +409,10 @@ void main() {
     let cxm = 0, czm = 0;
     for (const p of outline) { cxm += p.x; czm += p.z; }
     cxm /= n; czm /= n;
-    const src = W.kmat.uniforms.uSrc.value;
-    // 重いとき（描画が 1/40 秒より遅い状態が 3 秒続いたら）は、出どころの数を 48 → 32 → 16 に減らす
-    if (dt > 1 / 40) W.slowT += dt; else W.slowT = Math.max(0, W.slowT - dt * 0.5);
-    if (W.slowT > 3 && W.ns > 16) { W.ns = W.ns > 32 ? 32 : 16; W.slowT = 0; }
-    const NSu = W.ns;
-    W.kmat.uniforms.uNS.value = NSu;
-    const per = n / NSu;
+    const src = [];
     let tot = 0;
+    const per = n / NS;
     for (let j = 0; j < NS; j++) {
-      if (j >= NSu) { src[j].set(0, 0, 0); continue; }
       let sx = 0, sz = 0, sw = 0, cnt = 0;
       for (let i = Math.floor(j * per); i < Math.floor((j + 1) * per); i++) {
         const p = outline[i], pb = outline[(i + 1) % n];
@@ -407,25 +424,56 @@ void main() {
         sw += (ox * dirL.x + oz * dirL.z) * seg; // 進む向きに向いた面は +（押す）、後ろ向きは −（引く）
         sx += mx; sz += mz; cnt++;
       }
-      if (!cnt) { src[j].set(0, 0, 0); continue; }
+      if (!cnt) continue;
+      // 後ろ向きの面（引く側）の波は、船体にまとわりつく流れ（境界層）で弱まる（本物の船も艦尾の波は艦首の半分ほど）
+      if (sw < 0) sw *= this.WAKE_STERN;
       sx /= cnt; sz /= cnt;
-      src[j].set(sx * dirL.x + sz * dirL.z, sx * -dirL.z + sz * dirL.x, sw); // 前へ・右へ・強さ
+      src.push({ a: sx * dirL.x + sz * dirL.z, y: sx * -dirL.z + sz * dirL.x, w: sw }); // 前へ・右へ・強さ
       tot += Math.abs(sw);
     }
     // 速さ → 基本の波長 λ0 = 2πU²/g
     //   境界面の「重力」は地球の水面と同じ 9.81 m/s²。宇宙では秒速数百 m 以上で進むので、そのままでは波長が数十 km になり
-    //   波が見えなくなる。見た目のため、波長は WAKE_FR_MAX（フルード数）の速さのところで頭打ちにする
-    //   （遅い船の横波が目立つ・速くなるほど扇が細く見える効果は、そこまでは式どおり出る）
-    const k0 = this.WAKE_G / Math.max(1e-3, vp * vp);
-    W.kmat.uniforms.uK0.value = Math.min(Math.max(k0, 1 / (this.WAKE_FR_MAX * this.WAKE_FR_MAX * L)), 200 / L); // 遅い（波長が船体のごく一部）ときも頭打ち
-    W.kmat.uniforms.uDraft.value = Math.max(0.02 * L, wl.draft || 0.06 * L);
+    //   波が見えなくなる。見た目のため、波長は WAKE_FR_MAX（フルード数）の速さのところで頭打ちにする（そのぶん「重力」を強める。
+    //   扇の角度 19.47° は重力によらないので変わらない）。遅い船の横波が目立つ・速くなるほど扇が細く見える効果は、そこまでは式どおり出る
+    const Uc = Math.max(vp, 0.02 * L);
+    const gEff = Math.min(Math.max(this.WAKE_G, (Uc * Uc) / (this.WAKE_FR_MAX * this.WAKE_FR_MAX * L)), (200 / L) * Uc * Uc);
+    const k0 = gEff / (Uc * Uc);
+    W.kmat.uniforms.uG.value = gEff;
     W.kmat.uniforms.uL.value = L;
-    { let per0 = 0; for (let i = 0; i < n; i++) { const p = outline[i], pb = outline[(i + 1) % n]; per0 += Math.hypot(pb.x - p.x, pb.z - p.z); } W.kmat.uniforms.uSeg.value = per0 / NSu; }
-    // 振れ幅: 押しのける量 × 速さの効き。波の傾きが本物の船の引き波（1/10 前後）になるよう合わせる
-    // 速い（波長が長い）ほど、式の振れ幅は √(波長) で大きくなる。波の高さ（明るさ）がフルード数 0.4 のときと
-    //   同じくらいになるよう、それより速いときは割り戻す（白く飛ばないように）
-    const kL = W.kmat.uniforms.uK0.value * L;
-    W.kmat.uniforms.uAmp.value = 0.15 * Math.sqrt((2 * wl.beam) / Math.max(1e-3, tot)) * 2.2 * Math.min(1, Math.sqrt(kL / 6.25)); // 押しのける量（船体の長さに比例）に比例。横滑りで押しのける量が増えたぶんは平方根で効かせる（白く飛ばないように）
+    // 船体の波の出しやすさ（コーチン関数）: 向き θ（進む向きから右が +）の波を、出どころ全部から足したときの強さと位相のずれ。
+    //   喫水の深さ・出どころの区間の長さより短い波は弱める。船体の長さと波長の兼ね合い（艦首・艦尾の波の打ち消し合い、
+    //   速いほど扇が細く見える・横滑りで横波が強い）は、ここで決まる
+    {
+      const HN = this.WAKE_HN, data = W.hTex.image.data;
+      const draft = Math.max(0.02 * L, wl.draft || 0.06 * L);
+      let per0 = 0;
+      for (let i = 0; i < n; i++) { const p = outline[i], pb = outline[(i + 1) % n]; per0 += Math.hypot(pb.x - p.x, pb.z - p.z); }
+      const seg = per0 / NS;
+      // 進む向きから見た船体の幅（波の出たところを横へずらせる範囲。少し内側）
+      let yMin = Infinity, yMax = -Infinity;
+      for (const q of src) { if (q.y < yMin) yMin = q.y; if (q.y > yMax) yMax = q.y; }
+      if (!(yMax >= yMin)) { yMin = yMax = 0; }
+      W.kmat.uniforms.uYR.value.set(yMin * 0.8, yMax * 0.8);
+      // 波の出たところの基準は、船体の進む向きの先端（艦首の波が艦首から開くように）。位相は、ここからのずれで数える
+      let aRef = -Infinity;
+      for (const q of src) if (q.a > aRef) aRef = q.a;
+      if (!Number.isFinite(aRef)) aRef = 0;
+      W.kmat.uniforms.uAref.value = aRef;
+      for (let m = 0; m < HN; m++) {
+        const th = -Math.PI / 2 + (Math.PI * (m + 0.5)) / HN;
+        const c = Math.cos(th), sn = Math.sin(th);
+        const k = k0 / Math.max(1e-3, c * c);
+        const damp = Math.exp(-k * draft - (k * k * seg * seg) / 12) / Math.max(0.05, c * c * c); // sec³θ
+        let re = 0, im = 0;
+        if (damp > 1e-6) for (const q of src) { const ph = -k * ((q.a - aRef) * c + q.y * sn); re += q.w * Math.cos(ph); im += q.w * Math.sin(ph); }
+        data[m * 4] = re * damp; data[m * 4 + 1] = im * damp; data[m * 4 + 2] = 0; data[m * 4 + 3] = 1;
+      }
+      W.hTex.needsUpdate = true;
+    }
+    // 振れ幅: 波の傾きが本物の船の引き波（1/10 前後）になるよう合わせる。横滑りで押しのける量が増えたぶんは平方根で効かせ、
+    //   速い（波長が長い）ほど式の振れ幅が大きくなるぶんは割り戻す（白く飛ばないように）
+    const kL = k0 * L;
+    W.kmat.uniforms.uAmp.value = this.WAKE_AMP * Math.sqrt((2 * wl.beam) / Math.max(1e-3, tot)) * Math.min(1, Math.sqrt(kL / 6.25));
     // 光の向き
     let lightL = new THREE.Vector3(0.4, 0.8, -0.4).normalize();
     if (typeof SolarSystem !== 'undefined' && typeof Navigation !== 'undefined' && Navigation.frame && SolarSystem.byId && SolarSystem.byId.sun) {
@@ -434,42 +482,75 @@ void main() {
       const l = new THREE.Vector3(d.x, d.y, d.z).normalize().applyQuaternion(qInv);
       l.y = Math.max(0.35, Math.abs(l.y)); lightL = l.normalize();
     }
-    // シェーダーの光の向きは（右・上・後ろ）の順
-    W.kmat.uniforms.uLight.value.set(lightL.x * -dirL.z + lightL.z * dirL.x, lightL.y, -(lightL.x * dirL.x + lightL.z * dirL.z)).normalize();
+    W.kmat.uniforms.uLight.value.copy(lightL);
     // --- 跡の点（今の艦の位置を先頭に）---
-    const pts = [{ x: 0, z: 0, dx: dirL.x, dz: dirL.z, s: 0, f: str, latR, latL }];
+    const pts = [{ x: 0, z: 0, dx: dirL.x, dz: dirL.z, s: 0, t: 0, U: vp, f: str, latR, latL }];
     for (const sm of W.samples) {
       tmp.copy(sm.rel).applyQuaternion(qInv);
       const px = tmp.x, pz = tmp.z;
       tmp.copy(sm.dir).applyQuaternion(qInv);
       const dl = Math.hypot(tmp.x, tmp.z) || 1;
-      const fade = sm.str * Math.pow(Math.max(0, 1 - sm.s / smax), 1.3) * Math.max(0, 1 - sm.t / this.WAKE_LIFE);
-      pts.push({ x: px, z: pz, dx: tmp.x / dl, dz: tmp.z / dl, s: sm.s, f: fade, latR: sm.latR, latL: sm.latL });
+      // 跡の終わり（後ろの 3 割）と、止まったあとの時間で消していく。途中では弱めない（波は、出てからの距離で式どおりに弱まる。
+      //   跡の点で弱めると、遠くの点から届く尖り線の波だけが弱まり、扇が細く見えてしまう）
+      const sm1 = (e0, e1, v) => { const q = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
+      const fade = sm.str * (1 - sm1(0.7 * smax, smax, sm.s)) * (1 - sm1(0.5 * this.WAKE_LIFE, this.WAKE_LIFE, sm.t));
+      pts.push({ x: px, z: pz, dx: tmp.x / dl, dz: tmp.z / dl, s: sm.s, t: sm.t, U: sm.U || vp, f: fade, latR: sm.latR, latL: sm.latL });
     }
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
       if (a.dx * b.dx + a.dz * b.dz < 0.75 || Math.hypot(a.x - b.x, a.z - b.z) > ds * 3.5) { a.cut = true; b.cut = true; }
     }
     for (const p of pts) if (p.cut) p.f = 0;
+    // 跡の点をシェーダーへ（波は、この跡の各点から出た波が今どこまで届いたかで計算する）
+    {
+      const T = W.kmat.uniforms.uTrk.value, D = W.kmat.uniforms.uDir.value;
+      const cnt = Math.min(pts.length, T.length);
+      for (let i = 0; i < cnt; i++) { const p = pts[i]; T[i].set(p.x, p.z, p.t, p.f); D[i].set(p.dx, p.dz, Math.max(p.U, 1e-3), 0); }
+      W.kmat.uniforms.uTN.value = cnt;
+      W.kmat.uniforms.uDs.value = ds;
+    }
     // --- ケルビン波の面: 跡に沿って、尖り線の少し外までの幅 ---
     {
       const N = W.N, A = this.WAKE_ACROSS_K;
       const pos = W.sheet.geometry.attributes.position, aK = W.sheet.geometry.attributes.aK;
-      const TAN = Math.tan(19.47 * Math.PI / 180) * 1.25;
+      const TAN = Math.tan(19.47 * Math.PI / 180) * 1.5;
+      // 旋回中の跡の曲がり（その点の前後の向きの変わり方 / 進んだ距離）。曲がりの内側（向きが回っていく側）は、
+      //   跡の曲がりの半径より外へ面を広げない（広げると内側で面が折り返し、波が重なってぐちゃぐちゃになる）。
+      //   曲がりの外側は、跡に直角に広がるので、本物の旋回のように外へ扇が開いていく
+      const curv = (i) => {
+        const k = 3, a = pts[Math.max(0, i - k)], b = pts[Math.min(pts.length - 1, i + k)];
+        const arc = Math.abs(b.s - a.s);
+        if (arc < 1e-6) return 0;
+        const nx = -pts[i].dz, nz = pts[i].dx;
+        // 新しい向き − 古い向き を、右向きに投影（+ = 右へ曲がっている = 右が内側）
+        return ((a.dx - b.dx) * nx + (a.dz - b.dz) * nz) / arc;
+      };
+      const kap = new Float32Array(N);
+      for (let i = 0; i < Math.min(N, pts.length); i++) kap[i] = curv(i);
       let vi = 0;
       for (let i = 0; i < N; i++) {
         const p = pts[Math.min(i, pts.length - 1)], dead = i >= pts.length;
         const nx = -p.dz, nz = p.dx;
         const back = p.s; // 艦の中心から後ろへの距離
         const grow = i === 0 ? 0 : TAN * (back + L * 0.6); // 先頭の行は艦首の少し前で、船体の幅まで細める
-        const wR = latR + grow + L * 0.05, wL = latL + grow + L * 0.05;
+        let wR = latR + grow + L * 0.05, wL = latL + grow + L * 0.05;
+        // 曲がりの内側は、曲がりの半径の 8 割まで（その近くでは波を消していく）
+        const kp = Math.min(i, N - 1) < pts.length ? kap[Math.min(i, pts.length - 1)] : 0;
+        let cutR = false, cutL = false;
+        if (Math.abs(kp) > 1e-6) {
+          const rIn = 0.8 / Math.abs(kp);
+          if (kp > 0 && wR > rIn) { wR = Math.max(latR + L * 0.05, rIn); cutR = true; }
+          if (kp < 0 && wL > rIn) { wL = Math.max(latL + L * 0.05, rIn); cutL = true; }
+        }
         // 艦の前の端より少し前から始める（船体の横で立ち上がる波）
         const ahead = i === 0 ? L * 0.55 : 0;
         for (let a = 0; a < A; a++) {
           const u = (a / (A - 1)) * 2 - 1;
           const lat = u < 0 ? u * wL : u * wR;
+          const cut = (u < 0 && cutL) || (u > 0 && cutR);
+          const edge = 1 - Math.min(1, Math.max(0, (Math.abs(u) - (cut ? 0.55 : 0.8)) / (cut ? 0.45 : 0.2))); // 面の端は消していく（波が面の外へ続いていても、端で切れて見えないように）
           pos.setXYZ(vi, p.x + p.dx * ahead + nx * lat, 0, p.z + p.dz * ahead + nz * lat);
-          aK.setXYZ(vi, back - ahead, lat, dead ? 0 : p.f);
+          aK.setXYZ(vi, back - ahead, lat, dead ? 0 : p.f * edge);
           vi++;
         }
       }
