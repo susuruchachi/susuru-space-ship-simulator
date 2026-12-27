@@ -101,11 +101,56 @@ const ShipSync = {
       const model = d.hull.hasModel ? await loadShipDesignModel(d.id) : null;
       items.push({ design: d, model });
     }
-    const data = { format: SHIP_SYNC_FILE_FORMAT, version: 1, exportedAt: Date.now(), gameVersion: GAME_VERSION, items, tombstones: loadShipDesignTombstones() };
+    const extras = await this._extras();
+    const data = { format: SHIP_SYNC_FILE_FORMAT, version: 1, exportedAt: Date.now(), gameVersion: GAME_VERSION, items, tombstones: loadShipDesignTombstones(), extras };
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const name = `space-ships-${this._dateStamp()}.json`;
     this._download(blob, name);
-    return { count: items.length, name, bytes: blob.size };
+    return { count: items.length, ports: extras.ports.length, name, bytes: blob.size };
+  },
+
+  // 艦のほかに書き出すもの: ドッキングポート（見た目のモデル込み）・入港の目的地・航海の記録・操作の設定。
+  // 同期の設定（アクセストークンなど）は入れない
+  async _extras() {
+    const read = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
+    const ports = [];
+    for (const port of loadDockingPorts()) ports.push({ port, model: await loadPortModelData(port.id) });
+    const raw = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+    return {
+      ports,
+      dockingTarget: loadDockingTarget(),
+      voyage: read('spaceSimVoyage'), // 32-voyage.js VOYAGE_STORAGE_KEY
+      settings: loadPersistedSettings(),
+      practice: { difficulty: raw('spaceSimPracticeDifficulty'), autoRepair: raw('spaceSimAutoRepair') },
+    };
+  },
+  // 書き出したファイルの、艦のほかのもの → この端末へ。ポートは新しい方を残し、航海の記録は良い方を残す。
+  // 目的地と設定は、この端末のものを変えない
+  async _importExtras(x) {
+    if (!x || typeof x !== 'object') return 0;
+    let n = 0;
+    const ports = loadDockingPorts();
+    for (const it of Array.isArray(x.ports) ? x.ports : []) {
+      const p = it && it.port;
+      if (!p || !p.id || !p.position || !p.quaternion) continue;
+      const i = ports.findIndex((q) => q.id === p.id);
+      if (i >= 0 && (ports[i].updatedAt || 0) >= (p.updatedAt || 0)) continue;
+      if (it.model) await savePortModelData(p.id, it.model);
+      if (i >= 0) ports[i] = p; else ports.push(p);
+      n++;
+    }
+    if (n) saveDockingPorts(ports);
+    const v = x.voyage;
+    if (v && typeof v === 'object') {
+      let cur = null;
+      try { cur = JSON.parse(localStorage.getItem('spaceSimVoyage') || 'null'); } catch (e) { /* ignore */ }
+      cur = cur && typeof cur === 'object' ? cur : {};
+      const best = { ...(v.best || {}) };
+      for (const [k, b] of Object.entries(cur.best || {})) if (!best[k] || !(best[k].score > b.score)) best[k] = b;
+      const out = { income: Math.max(Number(cur.income) || 0, Number(v.income) || 0), count: Math.max(Number(cur.count) || 0, Number(v.count) || 0), best };
+      try { localStorage.setItem('spaceSimVoyage', JSON.stringify(out)); } catch (e) { /* ignore */ }
+    }
+    return n;
   },
 
   // v88: 1隻だけ書き出す（送る・受け渡す用）。withModel=false なら3Dモデルを含めない（設定だけの小さなファイル。
@@ -173,7 +218,8 @@ const ShipSync = {
       if (!it.modelOmitted) await saveShipDesignModel(d.id, d.hull.hasModel ? it.model || null : null);
       if (cur) updated++; else added++;
     }
-    return { added, updated, skipped };
+    const ports = await this._importExtras(data.extras);
+    return { added, updated, skipped, ports };
   },
 };
 

@@ -288,7 +288,7 @@
         <button type="button" id="shareOneBtn">この艦だけ送る（共有）</button>
       </div>
       <p class="sync-hint">1隻だけを1つのファイルにします（送る・受け渡す用）。「3Dモデルも含める」を外すと、設定だけの小さなファイル（数十KB）になります。読み込みは上の「ファイルから読み込む」で（3Dモデルを含めないファイルを読み込んでも、その端末の3Dモデルはそのままです）。</p>
-      <p class="sync-hint">「ファイルに書き出す」は、自作の艦すべて（3Dモデル込み）を1つのファイルにします。別の端末でこの画面から読み込むと、同じ艦が使えます（同じ艦は更新日時の新しい方を残します）。iCloud Drive などで受け渡しできます。</p>
+      <p class="sync-hint">「ファイルに書き出す」は、自作の艦すべて（3Dモデル込み）と、ドッキングポート・航海の記録・操作の設定を1つのファイルにします（同期のパスワードやトークンは入りません）。別の端末でこの画面から読み込むと、同じ艦が使えます（同じ艦は更新日時の新しい方を残します）。iCloud Drive などで受け渡しできます。</p>
       <div class="sync-status" id="fileStatus"></div>
 
       <details class="sync-help" id="githubSyncSection">
@@ -782,7 +782,7 @@ function initSyncUi() {
     try {
       setFileStatus('書き出し中…');
       const r = await ShipSync.exportAll();
-      setFileStatus(`${r.count}隻を「${r.name}」に書き出しました（${(r.bytes / 1e6).toFixed(1)}MB）。`);
+      setFileStatus(`${r.count}隻${r.ports ? `と、ドッキングポート${r.ports}か所` : ''}を「${r.name}」に書き出しました（${(r.bytes / 1e6).toFixed(1)}MB）。`);
     } catch (e) {
       setFileStatus(`書き出しに失敗しました: ${e.message || e}`, true);
     }
@@ -797,7 +797,7 @@ function initSyncUi() {
       setFileStatus('読み込み中…');
       const r = await ShipSync.importFile(f);
       await renderShipDesignOptions();
-      setFileStatus(`読み込みました（新しく追加${r.added}隻・更新${r.updated}隻・この端末の方が新しいので変更なし${r.skipped}隻）。`);
+      setFileStatus(`読み込みました（新しく追加${r.added}隻・更新${r.updated}隻・この端末の方が新しいので変更なし${r.skipped}隻${r.ports ? `・ドッキングポート${r.ports}か所` : ''}）。`);
       runAutoSync();
     } catch (e) {
       setFileStatus(`読み込みに失敗しました: ${e.message || e}`, true);
